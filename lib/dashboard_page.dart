@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
-import 'login_page.dart';
+import 'package:provider/provider.dart';
+
+import 'database_helper.dart';
+import 'product_provider.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -11,10 +14,9 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int selectedIndex = 0;
-  String selectedCategory = 'Semua';
-  String searchQuery = '';
+  int selectedCategory = 0;
 
-  final searchController = TextEditingController();
+  final TextEditingController searchController = TextEditingController();
 
   final List<String> categories = [
     'Semua',
@@ -24,120 +26,14 @@ class _DashboardPageState extends State<DashboardPage> {
     'Gantungan',
   ];
 
-  final List<Map<String, dynamic>> products = [
-    {
-      'id': 1,
-      'name': 'Gelang Minimalis',
-      'price': 15000,
-      'category': 'Gelang',
-      'icon': Icons.circle,
-      'description': 'Gelang minimalis cocok untuk penggunaan sehari-hari.',
-    },
-    {
-      'id': 2,
-      'name': 'Kalung Cantik',
-      'price': 25000,
-      'category': 'Kalung',
-      'icon': Icons.favorite,
-      'description': 'Kalung cantik dengan desain sederhana dan elegan.',
-    },
-    {
-      'id': 3,
-      'name': 'Cincin Fashion',
-      'price': 20000,
-      'category': 'Cincin',
-      'icon': Icons.diamond,
-      'description': 'Cincin fashion untuk melengkapi penampilan.',
-    },
-    {
-      'id': 4,
-      'name': 'Gantungan Kunci',
-      'price': 10000,
-      'category': 'Gantungan',
-      'icon': Icons.key,
-      'description': 'Gantungan kunci lucu untuk tas dan kunci.',
-    },
-    {
-      'id': 5,
-      'name': 'Gelang Couple',
-      'price': 30000,
-      'category': 'Gelang',
-      'icon': Icons.auto_awesome,
-      'description': 'Gelang pasangan dengan desain menarik.',
-    },
-    {
-      'id': 6,
-      'name': 'Kalung Heart',
-      'price': 35000,
-      'category': 'Kalung',
-      'icon': Icons.heart_broken,
-      'description': 'Kalung dengan bentuk hati yang manis.',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
 
-  final List<Map<String, dynamic>> cart = [];
-
-  String formatRupiah(int price) {
-    return 'Rp${price.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'),
-      (match) => '${match[1]}.',
-    )}';
-  }
-
-  List<Map<String, dynamic>> get filteredProducts {
-    return products.where((product) {
-      final categoryMatch = selectedCategory == 'Semua' ||
-          product['category'] == selectedCategory;
-
-      final nameMatch = product['name']
-          .toString()
-          .toLowerCase()
-          .contains(searchQuery.toLowerCase());
-
-      return categoryMatch && nameMatch;
-    }).toList();
-  }
-
-  void addToCart(Map<String, dynamic> product) {
-    final index = cart.indexWhere((item) => item['id'] == product['id']);
-
-    setState(() {
-      if (index >= 0) {
-        cart[index]['qty']++;
-      } else {
-        cart.add({
-          ...product,
-          'qty': 1,
-        });
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ProductProvider>().loadProducts();
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${product['name']} ditambahkan ke keranjang'),
-      ),
-    );
-  }
-
-  void removeFromCart(int index) {
-    setState(() {
-      cart.removeAt(index);
-    });
-  }
-
-  int get cartCount {
-    return cart.fold<int>(
-      0,
-      (sum, item) => sum + (item['qty'] as int),
-    );
-  }
-
-  int get cartTotal {
-    return cart.fold<int>(
-      0,
-      (sum, item) =>
-          sum + ((item['price'] as int) * (item['qty'] as int)),
-    );
   }
 
   @override
@@ -146,17 +42,34 @@ class _DashboardPageState extends State<DashboardPage> {
     super.dispose();
   }
 
+  int? get categoryId {
+    if (selectedCategory == 0) return null;
+    return selectedCategory;
+  }
+
+  void searchProducts(String value) {
+    context.read<ProductProvider>().loadProducts(
+      search: value,
+      categoryId: categoryId,
+    );
+  }
+
+  void selectCategory(int index) {
+    setState(() {
+      selectedCategory = index;
+    });
+
+    context.read<ProductProvider>().loadProducts(
+      search: searchController.text,
+      categoryId: categoryId,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      homePage(),
-      categoryPage(),
-      cartPage(),
-      profilePage(),
-    ];
-
     return Scaffold(
       backgroundColor: const Color(0xFFFFF5F8),
+
       appBar: AppBar(
         backgroundColor: Colors.pink,
         foregroundColor: Colors.white,
@@ -166,22 +79,26 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Keranjang',
-            icon: Badge(
-              label: Text('$cartCount'),
-              isLabelVisible: cartCount > 0,
-              child: const Icon(Icons.shopping_cart_outlined),
-            ),
+            icon: const Icon(Icons.shopping_cart_outlined),
             onPressed: () {
-              setState(() => selectedIndex = 2);
+              setState(() {
+                selectedIndex = 2;
+              });
             },
           ),
         ],
       ),
+
       body: IndexedStack(
         index: selectedIndex,
-        children: pages,
+        children: [
+          homePage(),
+          categoryPage(),
+          cartPage(),
+          profilePage(),
+        ],
       ),
+
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
         selectedItemColor: Colors.pink,
@@ -214,179 +131,258 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  // ================= BERANDA =================
+
   Widget homePage() {
-    final displayedProducts = filteredProducts;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Selamat Datang di KADOYU!',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
+    return Consumer<ProductProvider>(
+      builder: (context, provider, child) {
+        return RefreshIndicator(
+          onRefresh: () => provider.loadProducts(
+            search: searchController.text,
+            categoryId: categoryId,
           ),
-          const SizedBox(height: 8),
-          const Text('Temukan aksesori favoritmu di sini.'),
-          const SizedBox(height: 20),
-
-          TextField(
-            controller: searchController,
-            onChanged: (value) {
-              setState(() {
-                searchQuery = value;
-              });
-            },
-            decoration: InputDecoration(
-              hintText: 'Cari produk...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        searchController.clear();
-                        setState(() {
-                          searchQuery = '';
-                        });
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text(
+                'Selamat Datang di KADOYU!',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-          ),
 
-          const SizedBox(height: 20),
+              const SizedBox(height: 8),
 
-          const Text(
-            'Kategori Produk',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+              const Text('Temukan aksesori favoritmu di sini.'),
 
-          const SizedBox(height: 10),
+              const SizedBox(height: 20),
 
-          SizedBox(
-            height: 45,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: categories.length,
-              itemBuilder: (context, index) {
-                final category = categories[index];
-
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(category),
-                    selected: selectedCategory == category,
-                    selectedColor: Colors.pink.shade200,
-                    onSelected: (_) {
-                      setState(() {
-                        selectedCategory = category;
-                      });
+              TextField(
+                controller: searchController,
+                onChanged: searchProducts,
+                decoration: InputDecoration(
+                  hintText: 'Cari produk...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      searchController.clear();
+                      searchProducts('');
                     },
                   ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Produk Pilihan',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          if (displayedProducts.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(30),
-                child: Text('Produk tidak ditemukan'),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
               ),
-            )
-          else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: displayedProducts.length,
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.68,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
+
+              const SizedBox(height: 20),
+
+              const Text(
+                'Kategori Produk',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              itemBuilder: (context, index) {
-                return productCard(displayedProducts[index]);
-              },
-            ),
-        ],
-      ),
+
+              const SizedBox(height: 10),
+
+              SizedBox(
+                height: 45,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: categories.length,
+                  itemBuilder: (context, index) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(categories[index]),
+                        selected: selectedCategory == index,
+                        selectedColor: Colors.pink.shade200,
+                        onSelected: (_) => selectCategory(index),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              const Text(
+                'Produk Pilihan',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              if (provider.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Colors.pink,
+                    ),
+                  ),
+                )
+              else if (provider.error != null)
+                errorWidget(provider)
+              else if (provider.products.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(
+                    child: Text('Produk belum tersedia.'),
+                  ),
+                )
+              else
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: provider.products.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 0.72,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemBuilder: (context, index) {
+                    final product = provider.products[index];
+                    return productCard(product);
+                  },
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
+  // ================= KARTU PRODUK =================
+
   Widget productCard(Map<String, dynamic> product) {
+    final int id =
+        (product['id'] as num?)?.toInt() ?? 0;
+
+    final String name =
+        product['name']?.toString() ?? 'Produk';
+
+    final int price =
+        (product['price'] as num?)?.toInt() ?? 0;
+
+    final int stock =
+        (product['stock'] as num?)?.toInt() ?? 0;
+
+    final int category =
+        (product['category_id'] as num?)?.toInt() ??
+        (product['categoryId'] as num?)?.toInt() ??
+        0;
+
+    IconData icon = Icons.card_giftcard;
+
+    switch (category) {
+      case 1:
+        icon = Icons.circle_outlined;
+        break;
+      case 2:
+        icon = Icons.favorite;
+        break;
+      case 3:
+        icon = Icons.diamond;
+        break;
+      case 4:
+        icon = Icons.key;
+        break;
+    }
+
     return Card(
       color: Colors.white,
       elevation: 2,
-      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(15),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.pink.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  product['icon'] as IconData,
-                  size: 65,
-                  color: Colors.pink,
-                ),
-              ),
+            Icon(
+              icon,
+              size: 55,
+              color: Colors.pink,
             ),
+
             const SizedBox(height: 10),
+
             Text(
-              product['name'],
+              name,
               textAlign: TextAlign.center,
               maxLines: 2,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            const SizedBox(height: 5),
+
+            const SizedBox(height: 8),
+
             Text(
-              formatRupiah(product['price']),
+              formatRupiah(price),
               style: const TextStyle(
                 color: Colors.pink,
                 fontWeight: FontWeight.bold,
               ),
             ),
+
+            Text(
+              'Stok: $stock',
+              style: const TextStyle(fontSize: 12),
+            ),
+
             const SizedBox(height: 8),
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () => showProductDetail(product),
-                child: const Text('Detail'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.pink,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: stock <= 0
+                    ? null
+                    : () async {
+                        try {
+                          await DatabaseHelper.instance.addToCart(id);
+
+                          if (!context.mounted) return;
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '$name ditambahkan ke keranjang',
+                              ),
+                            ),
+                          );
+
+                          setState(() {});
+                        } catch (e) {
+                          if (!context.mounted) return;
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Gagal: $e'),
+                            ),
+                          );
+                        }
+                      },
+                child: const Text('Tambah Keranjang'),
               ),
             ),
           ],
@@ -395,50 +391,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  void showProductDetail(Map<String, dynamic> product) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(product['name']),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                product['icon'] as IconData,
-                size: 90,
-                color: Colors.pink,
-              ),
-              const SizedBox(height: 15),
-              Text(product['description']),
-              const SizedBox(height: 10),
-              Text(
-                formatRupiah(product['price']),
-                style: const TextStyle(
-                  fontSize: 20,
-                  color: Colors.pink,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                addToCart(product);
-                Navigator.pop(context);
-              },
-              child: const Text('Tambah Keranjang'),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  // ================= KATEGORI =================
 
   Widget categoryPage() {
     return ListView(
@@ -446,23 +399,32 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         const Text(
           'Kategori Produk',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
         ),
+
         const SizedBox(height: 15),
-        ...categories.where((c) => c != 'Semua').map((category) {
-          final count = products
-              .where((product) => product['category'] == category)
-              .length;
+
+        ...List.generate(categories.length - 1, (index) {
+          final categoryIndex = index + 1;
 
           return Card(
             child: ListTile(
-              leading: const Icon(Icons.category, color: Colors.pink),
-              title: Text(category),
-              subtitle: Text('$count produk'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              leading: const Icon(
+                Icons.category,
+                color: Colors.pink,
+              ),
+              title: Text(categories[categoryIndex]),
+              trailing: const Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+              ),
               onTap: () {
+                selectCategory(categoryIndex);
+
                 setState(() {
-                  selectedCategory = category;
                   selectedIndex = 0;
                 });
               },
@@ -473,165 +435,221 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  // ================= KERANJANG =================
+
   Widget cartPage() {
-    if (cart.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.shopping_cart_outlined,
-                size: 80, color: Colors.pink),
-            SizedBox(height: 15),
-            Text(
-              'Keranjang masih kosong',
-              style: TextStyle(fontSize: 18),
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: DatabaseHelper.instance.getCart(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Gagal memuat keranjang: ${snapshot.error}',
             ),
-            Text('Silakan pilih produk terlebih dahulu.'),
-          ],
-        ),
-      );
-    }
+          );
+        }
 
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: cart.length,
-            itemBuilder: (context, index) {
-              final item = cart[index];
+        final items = snapshot.data ?? [];
 
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    item['icon'] as IconData,
-                    color: Colors.pink,
-                    size: 35,
-                  ),
-                  title: Text(item['name']),
-                  subtitle: Text(
-                    '${formatRupiah(item['price'])} x ${item['qty']}',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => removeFromCart(index),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        Container(
-          color: Colors.white,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        if (items.isEmpty) {
+          return const Center(
+            child: Text('Keranjang kamu masih kosong.'),
+          );
+        }
+
+        int total = 0;
+
+        for (final item in items) {
+          total += (item['subtotal'] as num?)?.toInt() ?? 0;
+        }
+
+        return Column(
+          children: [
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+
+                  final int price =
+                      (item['price'] as num?)?.toInt() ?? 0;
+
+                  final int quantity =
+                      (item['quantity'] as num?)?.toInt() ?? 0;
+
+                  final int productId =
+                      (item['product_id'] as num?)?.toInt() ?? 0;
+
+                  return Card(
+                    child: ListTile(
+                      title: Text(item['name'].toString()),
+                      subtitle: Text(
+                        '${formatRupiah(price)} x $quantity',
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(
+                          Icons.delete,
+                          color: Colors.red,
+                        ),
+                        onPressed: () async {
+                          try {
+                            await DatabaseHelper.instance
+                                .removeFromCart(productId);
+
+                            if (mounted) {
+                              setState(() {});
+                            }
+                          } catch (e) {
+                            if (!mounted) return;
+
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(
+                              SnackBar(
+                                content: Text('Gagal menghapus: $e'),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
                 children: [
-                  const Text(
-                    'Total Belanja',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
                   Text(
-                    formatRupiah(cartTotal),
+                    'Total: ${formatRupiah(total)}',
                     style: const TextStyle(
-                      color: Colors.pink,
-                      fontWeight: FontWeight.bold,
                       fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.pink,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        try {
+                          final orderId =
+                              await DatabaseHelper.instance.checkout();
+
+                          if (!mounted) return;
+
+                          setState(() {});
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Pesanan berhasil dibuat. ID: $orderId',
+                              ),
+                            ),
+                          );
+                        } catch (e) {
+                          if (!mounted) return;
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Checkout gagal: $e'),
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('Checkout'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Fitur checkout akan dikembangkan berikutnya.',
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Checkout'),
-                ),
-              ),
-            ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ================= PROFIL =================
+
+  Widget profilePage() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.account_circle,
+            size: 90,
+            color: Colors.pink,
           ),
+
+          SizedBox(height: 12),
+
+          Text(
+            'Profil KADOYU',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          Text(
+            'Profil akan dikembangkan pada tahap berikutnya.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ================= ERROR =================
+
+  Widget errorWidget(ProductProvider provider) {
+    return Column(
+      children: [
+        Text(provider.error ?? 'Terjadi kesalahan'),
+
+        ElevatedButton(
+          onPressed: () {
+            provider.loadProducts(
+              search: searchController.text,
+              categoryId: categoryId,
+            );
+          },
+          child: const Text('Coba Lagi'),
         ),
       ],
     );
   }
 
-  Widget profilePage() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircleAvatar(
-              radius: 55,
-              backgroundColor: Colors.pink,
-              child: Icon(
-                Icons.person,
-                size: 65,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text(
-              'Pengguna KADOYU',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const Text('Selamat berbelanja di KADOYU'),
-            const SizedBox(height: 25),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.logout),
-              label: const Text('Logout'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.pink,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: logout,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  // ================= FORMAT RUPIAH =================
 
-  Future<void> logout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Logout'),
-        content: const Text('Apakah kamu yakin ingin keluar?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
+  String formatRupiah(int value) {
+    final text = value.toString();
+    final result = StringBuffer();
 
-    if (confirm == true && mounted) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPage()),
-        (route) => false,
-      );
+    for (int i = 0; i < text.length; i++) {
+      result.write(text[i]);
+
+      final remaining = text.length - i - 1;
+
+      if (remaining > 0 && remaining % 3 == 0) {
+        result.write('.');
+      }
     }
+
+    return 'Rp$result';
   }
 }
